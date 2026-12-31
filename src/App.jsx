@@ -758,7 +758,90 @@ const reduceStockAfterOrder = async () => {
         </div>
 
       </section>
+{/* STORE INFORMATION */}
 
+<section className="store-info">
+
+  <div className="store-info-heading">
+    <span className="eyebrow">Visit & Shop</span>
+    <h2>Rohilla Garment</h2>
+    <p>
+      Visit our store or order your favourite styles
+      from anywhere in India.
+    </p>
+  </div>
+
+  <div className="store-info-grid">
+
+    <div className="store-info-card">
+      <span>01</span>
+      <h3>Visit Our Store</h3>
+      <p>
+        Rohilla Garments<br />
+        Near Punjab National Bank,<br />
+        Sahaspur – 248197
+      </p>
+    </div>
+
+    <div className="store-info-card">
+      <span>02</span>
+      <h3>Call & WhatsApp</h3>
+
+      <a href="tel:+916398300854">
+        +91 63983 00854
+      </a>
+
+      <a
+        href="https://wa.me/916398300854"
+        target="_blank"
+        rel="noreferrer"
+      >
+        Chat on WhatsApp
+      </a>
+    </div>
+
+    <div className="store-info-card">
+      <span>03</span>
+      <h3>Store Hours</h3>
+      <p>
+        Monday – Sunday<br />
+        9:00 AM – 10:00 PM
+      </p>
+    </div>
+
+    <div className="store-info-card">
+      <span>04</span>
+      <h3>Delivery</h3>
+      <p>
+        All India delivery available.
+      </p>
+    </div>
+
+    <div className="store-info-card">
+      <span>05</span>
+      <h3>Exchange Policy</h3>
+      <p>
+        No returns.<br />
+        Exchange only.
+      </p>
+    </div>
+
+    <div className="store-info-card">
+      <span>06</span>
+      <h3>Instagram</h3>
+
+      <a
+        href="https://instagram.com/rahulrohilla01"
+        target="_blank"
+        rel="noreferrer"
+      >
+        @rahulrohilla01
+      </a>
+    </div>
+
+  </div>
+
+</section>
       {/* FOOTER */}
 
       <footer>

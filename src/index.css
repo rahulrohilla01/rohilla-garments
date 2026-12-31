@@ -1765,3 +1765,115 @@ footer small {
     width: 100%;
   }
 }
+
+/* =========================
+   STORE INFORMATION
+========================= */
+
+.store-info {
+  padding: 90px 7%;
+  background:
+    radial-gradient(circle at 10% 20%, #f7e6ec 0, transparent 28%),
+    linear-gradient(135deg, #fff 0%, #fbf5f7 100%);
+  border-top: 1px solid #eadde2;
+}
+
+.store-info-heading {
+  max-width: 650px;
+  margin: 0 auto 45px;
+  text-align: center;
+}
+
+.store-info-heading h2 {
+  margin: 0;
+  color: #2b1c22;
+  font-family: 'Cormorant Garamond', serif;
+  font-size: clamp(44px, 5vw, 62px);
+  font-weight: 600;
+}
+
+.store-info-heading p {
+  max-width: 520px;
+  margin: 14px auto 0;
+  color: #8b747d;
+  font-size: 14px;
+  line-height: 1.8;
+}
+
+.store-info-grid {
+  max-width: 1150px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+
+.store-info-card {
+  min-height: 205px;
+  padding: 28px;
+  border: 1px solid #eadde2;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 10px 35px rgba(76, 31, 48, 0.05);
+  transition: 0.3s ease;
+}
+
+.store-info-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 20px 45px rgba(76, 31, 48, 0.1);
+}
+
+.store-info-card > span {
+  color: #c28ba0;
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 18px;
+}
+
+.store-info-card h3 {
+  margin: 15px 0 12px;
+  color: #8c1c4b;
+  font-family: 'Cormorant Garamond', serif;
+  font-size: 26px;
+  font-weight: 600;
+}
+
+.store-info-card p {
+  margin: 0;
+  color: #806b73;
+  font-size: 13px;
+  line-height: 1.8;
+}
+
+.store-info-card a {
+  display: block;
+  width: fit-content;
+  margin: 7px 0;
+  color: #8c1c4b;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.store-info-card a:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 900px) {
+  .store-info-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 620px) {
+  .store-info {
+    padding: 65px 18px;
+  }
+
+  .store-info-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .store-info-card {
+    min-height: auto;
+  }
+}
