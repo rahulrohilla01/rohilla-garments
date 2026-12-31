@@ -9,7 +9,7 @@ import {
   runTransaction,
   query,
   where,
-  orderBy,
+  doc,
 } from 'firebase/firestore'
 import { auth, googleProvider, db } from './firebase'
 import products from './products'
@@ -39,26 +39,42 @@ useEffect(() => {
   const unsubscribe = onSnapshot(
     collection(db, 'products'),
     (snapshot) => {
-      const firestoreProducts = snapshot.docs.map((doc) => doc.data())
-
-      if (firestoreProducts.length > 0) {
-        setLiveProducts(
-          products.map((product) => {
-            const firestoreProduct = firestoreProducts.find(
-              (item) => item.id === product.id
-            )
-
-            return firestoreProduct
-              ? { ...product, ...firestoreProduct }
-              : product
-          })
+      const firestoreProducts = snapshot.docs.map((productDoc) => {
+        const data = productDoc.data()
+        const localProduct = products.find(
+          (item) => String(item.id) === String(data.id ?? productDoc.id)
         )
-      }
+
+        return {
+          ...localProduct,
+          ...data,
+          id: data.id ?? productDoc.id,
+          documentId: productDoc.id,
+          image: data.image || localProduct?.image || '',
+          sizes:
+            Array.isArray(data.sizes) && data.sizes.length > 0
+              ? data.sizes
+              : localProduct?.sizes || ['Free Size'],
+          stock: Number(data.stock) || 0,
+          price: Number(data.price) || 0,
+        }
+      })
+
+      setLiveProducts(
+        firestoreProducts.length > 0
+          ? firestoreProducts
+          : products
+      )
+    },
+    (error) => {
+      setStatus(`Products could not load: ${error.code}`)
+      setLiveProducts(products)
     }
   )
 
   return unsubscribe
 }, [])
+
   const login = () => {
     setStatus('')
 
@@ -134,7 +150,11 @@ const reduceStockAfterOrder = async () => {
     })
 
     for (const [productId, quantity] of Object.entries(quantities)) {
-      const productRef = doc(db, 'products', String(productId))
+      const bagItem = bag.find(
+        (item) => String(item.id) === String(productId)
+      )
+      const documentId = bagItem?.documentId || String(productId)
+      const productRef = doc(db, 'products', documentId)
       const productSnap = await transaction.get(productRef)
 
       if (!productSnap.exists()) {
@@ -370,12 +390,18 @@ const reduceStockAfterOrder = async () => {
     ) : (
       <div className="wishlist-items">
 
-        {products
+        {liveProducts
           .filter((p) => wishlist.includes(p.id))
           .map((p) => (
             <div className="wishlist-item" key={p.id}>
 
-              <img src={p.image} alt={p.name} />
+              {p.image ? (
+                <img src={p.image} alt={p.name} />
+              ) : (
+                <div className="product-placeholder">
+                  <span>RG</span>
+                </div>
+              )}
 
               <div className="wishlist-item-info">
                 <span>{p.category}</span>
@@ -653,7 +679,7 @@ const reduceStockAfterOrder = async () => {
   <span>Size</span>
 
   <div className="size-options">
-    {p.sizes.map((size) => (
+    {(p.sizes || ['Free Size']).map((size) => (
       <button
         key={size}
         className={selectedSizes[p.id] === size ? 'active' : ''}
@@ -680,7 +706,10 @@ const reduceStockAfterOrder = async () => {
       ...bag,
       {
         ...p,
-        size: selectedSizes[p.id] || 'M',
+        size:
+          selectedSizes[p.id] ||
+          p.sizes?.[0] ||
+          'Free Size',
       },
     ])
   }

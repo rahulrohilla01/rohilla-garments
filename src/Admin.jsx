@@ -1,118 +1,295 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
+  addDoc,
   collection,
+  deleteDoc,
+  doc,
   getDocs,
+  onSnapshot,
   orderBy,
   query,
-  doc,
+  serverTimestamp,
   updateDoc,
-  setDoc,
 } from 'firebase/firestore'
 import { db } from './firebase'
-import products from './products'
+
+const ADMIN_EMAIL = 'rohillarahul462@gmail.com'
+
+const emptyProduct = {
+  name: '',
+  gender: 'Women',
+  category: '',
+  price: '',
+  stock: '',
+  sizes: '',
+}
 
 function Admin({ user }) {
   const [orders, setOrders] = useState([])
+  const [adminProducts, setAdminProducts] = useState([])
   const [info, setInfo] = useState('')
   const [showDashboard, setShowDashboard] = useState(false)
-  const [productStocks, setProductStocks] = useState(
-  Object.fromEntries(products.map((p) => [p.id, p.stock]))
-)
 
-  const ADMIN_EMAIL = 'rohillarahul462@gmail.com'
+  const [showProductForm, setShowProductForm] = useState(false)
+  const [editingProductId, setEditingProductId] = useState(null)
+  const [productForm, setProductForm] = useState(emptyProduct)
 
-  if (user?.email !== ADMIN_EMAIL) return null
+  const isAdmin =
+    user?.email === ADMIN_EMAIL &&
+    user?.emailVerified !== false
 
-  const loadOrders = () => {
-    setInfo('Loading orders...')
+  useEffect(() => {
+    if (!isAdmin) return undefined
 
-    getDocs(
-      query(
-        collection(db, 'orders'),
-        orderBy('createdAt', 'desc')
-      )
-    )
-      .then((result) => {
-        const orderList = result.docs.map((doc) => ({
-          id: doc.id,
-          ...doc.data(),
+    const unsubscribe = onSnapshot(
+      collection(db, 'products'),
+      (snapshot) => {
+        const list = snapshot.docs.map((productDoc) => ({
+          documentId: productDoc.id,
+          ...productDoc.data(),
         }))
 
-        setOrders(orderList)
-        setInfo('')
-        setShowDashboard(true)
-      })
-      .catch((e) => {
-        setInfo(`Error: ${e.code}`)
-      })
-  }
-const syncProductsToFirestore = async () => {
-  try {
-    setInfo('Saving products...')
+        list.sort((a, b) =>
+          String(a.name || '').localeCompare(String(b.name || ''))
+        )
 
-    for (const product of products) {
-      await setDoc(
-        doc(db, 'products', String(product.id)),
-        {
-          id: product.id,
-          name: product.name,
-          gender: product.gender,
-          category: product.category,
-          price: product.price,
-          stock: product.stock,
-          sizes: product.sizes,
-        },
-        { merge: true }
-      )
-    }
-
-    setInfo('Products saved successfully')
-  } catch (error) {
-    setInfo(`Product save failed: ${error.code}`)
-  }
-}
-const changeStock = async (productId, amount) => {
-  const currentStock = productStocks[productId] || 0
-  const newStock = Math.max(0, currentStock + amount)
-
-  try {
-    await updateDoc(
-      doc(db, 'products', String(productId)),
-      {
-        stock: newStock,
+        setAdminProducts(list)
+      },
+      (error) => {
+        setInfo(`Products could not load: ${error.code}`)
       }
     )
 
-    setProductStocks((current) => ({
-      ...current,
-      [productId]: newStock,
-    }))
-  } catch (error) {
-    setInfo(`Stock update failed: ${error.code}`)
+    return unsubscribe
+  }, [isAdmin])
+
+  if (!isAdmin) return null
+
+  const loadOrders = async () => {
+    setInfo('Loading orders...')
+
+    try {
+      const result = await getDocs(
+        query(
+          collection(db, 'orders'),
+          orderBy('createdAt', 'desc')
+        )
+      )
+
+      const orderList = result.docs.map((orderDoc) => ({
+        id: orderDoc.id,
+        ...orderDoc.data(),
+      }))
+
+      setOrders(orderList)
+      setInfo('')
+      setShowDashboard(true)
+    } catch (error) {
+      setInfo(`Orders could not load: ${error.code}`)
+    }
   }
-}
+
+  const toggleDashboard = () => {
+    if (showDashboard) {
+      setShowDashboard(false)
+      return
+    }
+
+    loadOrders()
+  }
+
+  const updateOrderStatus = async (orderId, newStatus) => {
+    try {
+      await updateDoc(doc(db, 'orders', orderId), {
+        status: newStatus,
+      })
+
+      setOrders((currentOrders) =>
+        currentOrders.map((order) =>
+          order.id === orderId
+            ? { ...order, status: newStatus }
+            : order
+        )
+      )
+
+      setInfo(`Order marked ${newStatus}`)
+    } catch (error) {
+      setInfo(`Status update failed: ${error.code}`)
+    }
+  }
+
+  const changeStock = async (product, amount) => {
+    const currentStock = Number(product.stock) || 0
+    const newStock = Math.max(0, currentStock + amount)
+
+    try {
+      await updateDoc(
+        doc(db, 'products', product.documentId),
+        {
+          stock: newStock,
+        }
+      )
+
+      setInfo(`${product.name} stock updated to ${newStock}`)
+    } catch (error) {
+      setInfo(`Stock update failed: ${error.code}`)
+    }
+  }
+
+  const openAddProduct = () => {
+    setEditingProductId(null)
+    setProductForm(emptyProduct)
+    setShowProductForm(true)
+    setInfo('')
+  }
+
+  const openEditProduct = (product) => {
+    setEditingProductId(product.documentId)
+
+    setProductForm({
+      name: product.name || '',
+      gender: product.gender || 'Women',
+      category: product.category || '',
+      price: String(product.price ?? ''),
+      stock: String(product.stock ?? ''),
+      sizes: Array.isArray(product.sizes)
+        ? product.sizes.join(', ')
+        : '',
+    })
+
+    setShowProductForm(true)
+    setInfo('')
+  }
+
+  const closeProductForm = () => {
+    setShowProductForm(false)
+    setEditingProductId(null)
+    setProductForm(emptyProduct)
+  }
+
+  const saveProduct = async (event) => {
+    event.preventDefault()
+
+    const name = productForm.name.trim()
+    const category = productForm.category.trim()
+    const price = Number(productForm.price)
+    const stock = Number(productForm.stock)
+
+    const sizes = productForm.sizes
+      .split(',')
+      .map((size) => size.trim())
+      .filter(Boolean)
+
+    if (
+      !name ||
+      !category ||
+      productForm.price === '' ||
+      productForm.stock === '' ||
+      sizes.length === 0
+    ) {
+      setInfo('Please fill all product details')
+      return
+    }
+
+    if (
+      Number.isNaN(price) ||
+      price < 0 ||
+      !Number.isInteger(stock) ||
+      stock < 0
+    ) {
+      setInfo('Please enter a valid price and stock')
+      return
+    }
+
+    const productData = {
+      name,
+      gender: productForm.gender,
+      category,
+      price,
+      stock,
+      sizes,
+      updatedAt: serverTimestamp(),
+    }
+
+    try {
+      if (editingProductId) {
+        await updateDoc(
+          doc(db, 'products', editingProductId),
+          productData
+        )
+
+        setInfo('Product updated successfully')
+      } else {
+        const productRef = await addDoc(
+          collection(db, 'products'),
+          {
+            ...productData,
+            createdAt: serverTimestamp(),
+          }
+        )
+
+        await updateDoc(productRef, {
+          id: productRef.id,
+        })
+
+        setInfo('Product added successfully')
+      }
+
+      closeProductForm()
+    } catch (error) {
+      setInfo(`Product save failed: ${error.code}`)
+    }
+  }
+
+  const removeProduct = async (product) => {
+    const confirmed = window.confirm(
+      `Delete "${product.name}" permanently?`
+    )
+
+    if (!confirmed) return
+
+    try {
+      await deleteDoc(
+        doc(db, 'products', product.documentId)
+      )
+
+      setInfo('Product deleted successfully')
+    } catch (error) {
+      setInfo(`Product delete failed: ${error.code}`)
+    }
+  }
+
   const totalRevenue = orders.reduce(
-    (sum, order) => sum + (order.total || 0),
+    (sum, order) => sum + (Number(order.total) || 0),
     0
   )
 
   const totalItems = orders.reduce(
-    (sum, order) => sum + (order.items?.length || 0),
+    (sum, order) =>
+      sum + (Array.isArray(order.items) ? order.items.length : 0),
     0
   )
+
+  const lowStockProducts = adminProducts.filter(
+    (product) =>
+      Number(product.stock) > 0 &&
+      Number(product.stock) <= 3
+  ).length
+
+  const outOfStockProducts = adminProducts.filter(
+    (product) => Number(product.stock) === 0
+  ).length
 
   return (
     <section className="admin-section">
 
       <button
         className="admin-open-btn"
-        onClick={
-          showDashboard
-            ? () => setShowDashboard(false)
-            : loadOrders
-        }
+        onClick={toggleDashboard}
       >
-        {showDashboard ? 'Close Dashboard' : 'Admin Dashboard'}
+        {showDashboard
+          ? 'Close Dashboard'
+          : 'Admin Dashboard'}
       </button>
 
       {info && (
@@ -125,6 +302,7 @@ const changeStock = async (productId, amount) => {
         <div className="admin-dashboard">
 
           <div className="admin-header">
+
             <div>
               <span className="admin-eyebrow">
                 Rohilla Garments
@@ -133,22 +311,32 @@ const changeStock = async (productId, amount) => {
               <h2>Store Dashboard</h2>
 
               <p>
-                Orders and sales overview
+                Orders, products and inventory management
               </p>
             </div>
 
-            <button
-              className="admin-refresh"
-              onClick={loadOrders}
+            <div
+              style={{
+                display: 'flex',
+                gap: '10px',
+                flexWrap: 'wrap',
+              }}
             >
-              Refresh
-            </button>
-            <button
-  className="admin-refresh"
-  onClick={syncProductsToFirestore}
->
-  Save Products
-</button>
+              <button
+                className="admin-refresh"
+                onClick={loadOrders}
+              >
+                Refresh
+              </button>
+
+              <button
+                className="admin-refresh"
+                onClick={openAddProduct}
+              >
+                + Add Product
+              </button>
+            </div>
+
           </div>
 
           <div className="admin-stats">
@@ -172,66 +360,290 @@ const changeStock = async (productId, amount) => {
             </div>
 
           </div>
+
+          {showProductForm && (
+            <div className="admin-product-manager">
+
+              <div className="admin-orders-title">
+                <div>
+                  <span>
+                    {editingProductId
+                      ? 'Edit product'
+                      : 'New product'}
+                  </span>
+
+                  <h3>
+                    {editingProductId
+                      ? 'Update Product'
+                      : 'Add Product'}
+                  </h3>
+                </div>
+
+                <button
+                  type="button"
+                  className="admin-refresh"
+                  onClick={closeProductForm}
+                >
+                  Cancel
+                </button>
+              </div>
+
+              <form
+                className="add-product-form"
+                onSubmit={saveProduct}
+              >
+
+                <input
+                  type="text"
+                  placeholder="Product name"
+                  value={productForm.name}
+                  onChange={(event) =>
+                    setProductForm({
+                      ...productForm,
+                      name: event.target.value,
+                    })
+                  }
+                />
+
+                <select
+                  value={productForm.gender}
+                  onChange={(event) =>
+                    setProductForm({
+                      ...productForm,
+                      gender: event.target.value,
+                    })
+                  }
+                >
+                  <option value="Women">
+                    Women
+                  </option>
+
+                  <option value="Men">
+                    Men
+                  </option>
+                </select>
+
+                <input
+                  type="text"
+                  placeholder="Category - Jeans, Kurti, Shirt..."
+                  value={productForm.category}
+                  onChange={(event) =>
+                    setProductForm({
+                      ...productForm,
+                      category: event.target.value,
+                    })
+                  }
+                />
+
+                <input
+                  type="number"
+                  min="0"
+                  placeholder="Price"
+                  value={productForm.price}
+                  onChange={(event) =>
+                    setProductForm({
+                      ...productForm,
+                      price: event.target.value,
+                    })
+                  }
+                />
+
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  placeholder="Stock"
+                  value={productForm.stock}
+                  onChange={(event) =>
+                    setProductForm({
+                      ...productForm,
+                      stock: event.target.value,
+                    })
+                  }
+                />
+
+                <input
+                  type="text"
+                  placeholder="Sizes - S, M, L, XL or 28, 30, 32"
+                  value={productForm.sizes}
+                  onChange={(event) =>
+                    setProductForm({
+                      ...productForm,
+                      sizes: event.target.value,
+                    })
+                  }
+                />
+
+                <button
+                  className="admin-refresh"
+                  type="submit"
+                >
+                  {editingProductId
+                    ? 'Save Changes'
+                    : 'Publish Product'}
+                </button>
+
+              </form>
+
+              <p
+                style={{
+                  marginTop: '14px',
+                  color: '#9b828c',
+                  fontSize: '11px',
+                }}
+              >
+                Product photo upload will be added when
+                the real shop photos are available.
+              </p>
+
+            </div>
+          )}
+
           <div className="admin-inventory">
 
-  <div className="admin-orders-title">
-    <div>
-      <span>Inventory</span>
-      <h3>Stock Management</h3>
-    </div>
+            <div className="admin-orders-title">
 
-    <span>{products.length} products</span>
-  </div>
+              <div>
+                <span>Inventory</span>
+                <h3>Product Management</h3>
+              </div>
 
-  <div className="inventory-list">
+              <span>
+                {adminProducts.length} products
+              </span>
 
-    {products.map((product) => (
-      <div
-        className="inventory-item"
-        key={product.id}
-      >
+            </div>
 
-        <div className="inventory-product">
-          <strong>{product.name}</strong>
-          <span>
-            {product.category} • {product.gender}
-          </span>
-        </div>
+            <div
+              style={{
+                display: 'flex',
+                gap: '12px',
+                flexWrap: 'wrap',
+                margin: '18px 0 4px',
+                fontSize: '11px',
+                color: '#8c1c4b',
+              }}
+            >
+              <span>
+                Low stock: {lowStockProducts}
+              </span>
 
-        <div className="inventory-controls">
+              <span>
+                Out of stock: {outOfStockProducts}
+              </span>
+            </div>
 
-          <button
-            onClick={() =>
-              changeStock(product.id, -1)
-            }
-          >
-            −
-          </button>
+            <div className="inventory-list">
 
-          <strong>
-            {productStocks[product.id]}
-          </strong>
+              {adminProducts.length === 0 ? (
+                <div className="admin-empty">
+                  No products found.
+                </div>
+              ) : (
+                adminProducts.map((product) => (
 
-          <button
-            onClick={() =>
-              changeStock(product.id, 1)
-            }
-          >
-            +
-          </button>
+                  <div
+                    className="inventory-item"
+                    key={product.documentId}
+                  >
 
-        </div>
+                    <div className="inventory-product">
 
-      </div>
-    ))}
+                      <strong>
+                        {product.name}
+                      </strong>
 
-  </div>
+                      <span>
+                        {product.category}
+                        {' • '}
+                        {product.gender}
+                        {' • '}
+                        ₹{product.price}
+                      </span>
 
-</div>
-<div className="admin-orders"></div>
+                      <span>
+                        Sizes:{' '}
+                        {Array.isArray(product.sizes)
+                          ? product.sizes.join(', ')
+                          : 'N/A'}
+                      </span>
+
+                    </div>
+
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '16px',
+                        flexWrap: 'wrap',
+                        justifyContent: 'flex-end',
+                      }}
+                    >
+
+                      <div className="inventory-controls">
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            changeStock(product, -1)
+                          }
+                          disabled={
+                            Number(product.stock) === 0
+                          }
+                        >
+                          −
+                        </button>
+
+                        <strong>
+                          {Number(product.stock) || 0}
+                        </strong>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            changeStock(product, 1)
+                          }
+                        >
+                          +
+                        </button>
+
+                      </div>
+
+                      <button
+                        type="button"
+                        className="admin-refresh"
+                        onClick={() =>
+                          openEditProduct(product)
+                        }
+                      >
+                        Edit
+                      </button>
+
+                      <button
+                        type="button"
+                        className="admin-refresh"
+                        onClick={() =>
+                          removeProduct(product)
+                        }
+                      >
+                        Delete
+                      </button>
+
+                    </div>
+
+                  </div>
+
+                ))
+              )}
+
+            </div>
+
+          </div>
+
           <div className="admin-orders">
 
             <div className="admin-orders-title">
+
               <div>
                 <span>Recent activity</span>
                 <h3>Customer Orders</h3>
@@ -240,6 +652,7 @@ const changeStock = async (productId, amount) => {
               <span>
                 {orders.length} orders
               </span>
+
             </div>
 
             {orders.length === 0 ? (
@@ -255,7 +668,8 @@ const changeStock = async (productId, amount) => {
                 >
 
                   <div className="admin-order-number">
-                    #{String(
+                    #
+                    {String(
                       orders.length - index
                     ).padStart(3, '0')}
                   </div>
@@ -281,6 +695,7 @@ const changeStock = async (productId, amount) => {
                           className="admin-product"
                           key={itemIndex}
                         >
+
                           <span>
                             {item.name}
                           </span>
@@ -288,26 +703,44 @@ const changeStock = async (productId, amount) => {
                           <small>
                             Size: {item.size || 'N/A'}
                           </small>
+
                         </div>
 
                       )
                     )}
 
                   </div>
-<div className="admin-status">
-  <span>Status</span>
 
-  <select
-    value={order.status || 'Pending'}
-    onChange={(e) =>
-      updateOrderStatus(order.id, e.target.value)
-    }
-  >
-    <option value="Pending">Pending</option>
-    <option value="Confirmed">Confirmed</option>
-    <option value="Completed">Completed</option>
-  </select>
-</div>
+                  <div className="admin-status">
+
+                    <span>Status</span>
+
+                    <select
+                      value={
+                        order.status || 'Pending'
+                      }
+                      onChange={(event) =>
+                        updateOrderStatus(
+                          order.id,
+                          event.target.value
+                        )
+                      }
+                    >
+                      <option value="Pending">
+                        Pending
+                      </option>
+
+                      <option value="Confirmed">
+                        Confirmed
+                      </option>
+
+                      <option value="Completed">
+                        Completed
+                      </option>
+                    </select>
+
+                  </div>
+
                   <div className="admin-order-total">
 
                     <span>Total</span>
