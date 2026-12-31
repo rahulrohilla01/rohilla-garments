@@ -764,7 +764,7 @@ const reduceStockAfterOrder = async () => {
 
   <div className="store-info-heading">
     <span className="eyebrow">Visit & Shop</span>
-    <h2>Rohilla Garment</h2>
+    <h2>ROHILLA GARMENTS</h2>
     <p>
       Visit our store or order your favourite styles
       from anywhere in India.
